@@ -1,0 +1,598 @@
+# Miraculous - Transformações (extensão do Owlbear Rodeo)
+
+## Como colocar no ar
+O Owlbear precisa de um link público para a pasta. O jeito mais fácil e grátis:
+1. Crie um repositório no GitHub e suba todos estes arquivos na raiz.
+2. Settings > Pages > Deploy from branch (main). Seu link vira https://SEU-USUARIO.github.io/NOME-DO-REPO/
+   (alternativa: arrastar a pasta em app.netlify.com/drop)
+3. No Owlbear Rodeo: perfil > Extensions > Add Extension, e cole
+   https://SEU-USUARIO.github.io/NOME-DO-REPO/manifest.json
+
+## Como usar (mestre)
+1. Suba as imagens (herói normal, transformado, Kwami, ícones) na sua biblioteca do Owlbear (Assets).
+2. Dê nomes diferentes aos tokens dos Kwamis no mapa.
+3. Painel Miraculous > aba Miraculous: crie cada Miraculous (nome, cor do brilho, ícone).
+4. Selecione o token do herói > aba Herói selecionado: escolha o Miraculous, a imagem transformada e o token do Kwami.
+   Com 2 Miraculous no mesmo herói, aparece a Fusão.
+5. Clique com o botão direito no herói > Miraculous: transformar.
+
+Regras: sem o Kwami visível no mapa, não transforma. Fusão exige os dois Kwamis no mapa.
+O mestre precisa estar online (é a conta dele que aplica a mudança, assim os jogadores também podem transformar).
+
+{
+  "name": "Miraculous - Transformações",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "description": "Transformações de Miraculous com Kwami, brilho e fusão.",
+  "author": "Eduardo",
+  "icon": "/icon.svg",
+  "action": {
+    "title": "Miraculous",
+    "icon": "/icon.svg",
+    "popover": "/index.html",
+    "height": 580,
+    "width": 380
+  },
+  "background_url": "/background.html"
+}
+
+import {
+  OBR, HERO_KEY, CATALOG_KEY, getCatalog, saveCatalog, pickImage, newCfg, requestTransform,
+} from "./shared.js";
+
+const app = document.getElementById("app");
+let role = "PLAYER", tab = "herois", catalog = [], selId = null, hero = null, others = [];
+let draft = { name: "", color: "#e23b3b", icon: null };
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+OBR.onReady(async () => {
+  role = await OBR.player.getRole();
+  catalog = await getCatalog();
+  const sel = await OBR.player.getSelection();
+  selId = sel?.length === 1 ? sel[0] : null;
+  await loadHero();
+  render();
+
+  OBR.room.onMetadataChange(async () => { catalog = await getCatalog(); render(); });
+  OBR.player.onChange(async (p) => {
+    const id = p.selection?.length === 1 ? p.selection[0] : null;
+    if (id !== selId) { selId = id; await loadHero(); render(); }
+  });
+});
+
+async function loadHero() {
+  hero = null; others = [];
+  if (!selId) return;
+  const [it] = await OBR.scene.items.getItems([selId]);
+  if (!it || it.type !== "IMAGE") return;
+  hero = it;
+  others = await OBR.scene.items.getItems((i) =>
+    i.type === "IMAGE" && i.id !== selId && ["CHARACTER", "MOUNT", "PROP"].includes(i.layer));
+}
+
+async function saveCfg(mutator) {
+  const cfg = JSON.parse(JSON.stringify(hero.metadata[HERO_KEY] ?? newCfg()));
+  mutator(cfg);
+  await OBR.scene.items.updateItems([hero.id], (items) => { items[0].metadata[HERO_KEY] = cfg; });
+  hero.metadata[HERO_KEY] = cfg;
+  render();
+}
+
+function render() {
+  if (role !== "GM") {
+    app.innerHTML = `<h1>Miraculous</h1><p class="hint">Quem configura é o mestre. Para se transformar, clique com o botão direito no seu token e escolha <b>Miraculous: transformar</b>.</p>`;
+    return;
+  }
+  app.innerHTML = `
+    <h1>Miraculous</h1>
+    <nav>
+      <button data-act="tab" data-tab="herois" class="${tab === "herois" ? "on" : ""}">Herói selecionado</button>
+      <button data-act="tab" data-tab="miraculous" class="${tab === "miraculous" ? "on" : ""}">Miraculous</button>
+    </nav>
+    ${tab === "herois" ? heroView() : catalogView()}`;
+}
+
+function catalogView() {
+  const rows = catalog.map((m) => `
+    <div class="row mir">
+      ${m.icon ? `<img class="ic" src="${m.icon.image.url}">` : `<span class="ic empty"></span>`}
+      <span class="grow">${esc(m.name)}</span>
+      <input type="color" value="${m.color}" data-act="mcolor" data-id="${m.id}">
+      <button class="x" data-act="mdel" data-id="${m.id}" title="Apagar">×</button>
+    </div>`).join("");
+  return `
+    <section>${rows || `<p class="hint">Nenhum Miraculous criado ainda.</p>`}</section>
+    <section class="new">
+      <h3>Novo Miraculous</h3>
+      <input type="text" placeholder="Nome (ex.: Miraculous da Joaninha)" value="${esc(draft.name)}" data-act="dname">
+      <div class="row">
+        <label>Cor do brilho <input type="color" value="${draft.color}" data-act="dcolor"></label>
+        <button data-act="dicon">${draft.icon ? "Trocar ícone" : "Escolher ícone"}</button>
+        ${draft.icon ? `<img class="prev" src="${draft.icon.image.url}">` : ""}
+      </div>
+      <button class="primary" data-act="madd">Criar Miraculous</button>
+    </section>`;
+}
+
+function heroView() {
+  if (!hero) return `<p class="hint">Selecione no mapa o token de um herói e abra este painel de novo.</p>`;
+  const cfg = hero.metadata[HERO_KEY];
+  const title = `<h2>${esc(hero.name || "Token sem nome")}</h2>`;
+  if (!catalog.length) return `${title}<p class="hint">Crie pelo menos um Miraculous na aba ao lado.</p>`;
+  if (cfg?.state === "transformed") {
+    return `${title}<p class="hint">Esse herói está transformado agora. Destransforme para editar.</p>
+      <button class="primary" data-act="revert">Destransformar</button>`;
+  }
+  const c = cfg ?? newCfg();
+  const slot = (i) => {
+    const s = c.slots[i] ?? {};
+    const mOpts = [`<option value="">Nenhum</option>`, ...catalog.map((m) =>
+      `<option value="${m.id}" ${s.miraculousId === m.id ? "selected" : ""}>${esc(m.name)}</option>`)].join("");
+    const kOpts = [`<option value="">Escolher token…</option>`, ...others.map((k) =>
+      `<option value="${k.id}" ${s.kwamiId === k.id ? "selected" : ""}>${esc(k.name || "(sem nome)")} · ${k.id.slice(0, 4)}</option>`)].join("");
+    return `<section>
+      <h3>Miraculous ${i + 1}</h3>
+      <label>Qual Miraculous <select data-act="slotm" data-slot="${i}">${mOpts}</select></label>
+      <div class="row"><button data-act="slotimg" data-slot="${i}">${s.image ? "Trocar" : "Escolher"} imagem transformada</button>
+        ${s.image ? `<img class="prev" src="${s.image.image.url}">` : ""}</div>
+      <label>Token do Kwami <select data-act="slotk" data-slot="${i}">${kOpts}</select></label>
+    </section>`;
+  };
+  const both = c.slots[0]?.miraculousId && c.slots[1]?.miraculousId;
+  const fusion = both ? `<section>
+      <h3>Fusão (usa os dois Kwamis)</h3>
+      <input type="text" placeholder="Nome da fusão" value="${esc(c.fusion.name)}" data-act="fname">
+      <div class="row">
+        <label>Cor <input type="color" value="${c.fusion.color || "#ffffff"}" data-act="fcolor"></label>
+        <button data-act="fimg">${c.fusion.image ? "Trocar" : "Escolher"} imagem</button>
+        ${c.fusion.image ? `<img class="prev" src="${c.fusion.image.image.url}">` : ""}
+      </div>
+    </section>` : "";
+  return `${title}${slot(0)}${slot(1)}${fusion}
+    ${cfg ? `<button class="danger" data-act="clear">Remover configuração deste token</button>` : ""}`;
+}
+
+// ---------- eventos ----------
+app.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b || b.tagName === "SELECT" || b.tagName === "INPUT") return;
+  const a = b.dataset.act, slot = Number(b.dataset.slot);
+  if (a === "tab") { tab = b.dataset.tab; render(); }
+  else if (a === "dicon") { const r = await pickImage(); if (r) { draft.icon = r; render(); } }
+  else if (a === "madd") {
+    if (!draft.name.trim()) return OBR.notification.show("Dê um nome ao Miraculous.", "WARNING");
+    catalog = [...catalog, { id: crypto.randomUUID(), name: draft.name.trim(), color: draft.color, icon: draft.icon }];
+    await saveCatalog(catalog);
+    draft = { name: "", color: "#e23b3b", icon: null };
+    render();
+  }
+  else if (a === "mdel") { catalog = catalog.filter((m) => m.id !== b.dataset.id); await saveCatalog(catalog); render(); }
+  else if (a === "slotimg") { const r = await pickImage(); if (r) saveCfg((c) => { c.slots[slot] = { ...c.slots[slot], ...r }; }); }
+  else if (a === "fimg") { const r = await pickImage(); if (r) saveCfg((c) => { c.fusion = { ...c.fusion, ...r }; }); }
+  else if (a === "revert") { await requestTransform(hero.id, "revert"); OBR.popover.close("com.github.owlbear-rodeo.action"); }
+  else if (a === "clear") {
+    await OBR.scene.items.updateItems([hero.id], (items) => { delete items[0].metadata[HERO_KEY]; });
+    delete hero.metadata[HERO_KEY]; render();
+  }
+});
+
+app.addEventListener("input", (e) => {
+  const a = e.target.dataset.act;
+  if (a === "dname") draft.name = e.target.value;
+  else if (a === "dcolor") draft.color = e.target.value;
+});
+
+app.addEventListener("change", async (e) => {
+  const t = e.target, a = t.dataset.act, slot = Number(t.dataset.slot);
+  if (a === "mcolor") {
+    catalog = catalog.map((m) => (m.id === t.dataset.id ? { ...m, color: t.value } : m));
+    await saveCatalog(catalog);
+  }
+  else if (a === "slotm") saveCfg((c) => { c.slots[slot] = { ...c.slots[slot], miraculousId: t.value || undefined }; });
+  else if (a === "slotk") saveCfg((c) => { c.slots[slot] = { ...c.slots[slot], kwamiId: t.value || undefined }; });
+  else if (a === "fname") saveCfg((c) => { c.fusion.name = t.value; });
+  else if (a === "fcolor") saveCfg((c) => { c.fusion.color = t.value; });
+});
+
+import OBR, { buildShape, buildImage } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.0.0/+esm";
+export { OBR, buildShape, buildImage };
+
+export const NS = "com.miraculous.transform";
+export const HERO_KEY = `${NS}/hero`;
+export const KWAMI_KEY = `${NS}/kwami`;
+export const CATALOG_KEY = `${NS}/catalog`;
+export const CH_REQ = `${NS}/request`;
+export const CH_ANIM = `${NS}/anim`;
+export const CH_MSG = `${NS}/msg`;
+
+export async function getCatalog() {
+  const md = await OBR.room.getMetadata();
+  return md[CATALOG_KEY]?.list ?? [];
+}
+export async function saveCatalog(list) {
+  await OBR.room.setMetadata({ [CATALOG_KEY]: { list } });
+}
+
+// Abre a biblioteca de imagens do Owlbear e devolve {image, grid}
+export async function pickImage() {
+  const res = await OBR.assets.downloadImages(false);
+  if (!res || !res.length) return null;
+  const d = res[0];
+  const i = d.image;
+  return {
+    image: { url: i.url, mime: i.mime, width: i.width, height: i.height },
+    grid: { dpi: d.grid.dpi, offset: d.grid.offset },
+  };
+}
+
+export function newCfg() {
+  return { slots: [{}, {}], fusion: {}, state: "normal" };
+}
+
+// opções de transformação que o herói tem configuradas
+export function availableOptions(cfg) {
+  const opts = [];
+  const ok = (s) => s && s.miraculousId && s.image && s.kwamiId;
+  (cfg.slots ?? []).forEach((s, i) => { if (ok(s)) opts.push(i); });
+  if (ok(cfg.slots?.[0]) && ok(cfg.slots?.[1]) && cfg.fusion?.image) opts.push("fusion");
+  return opts;
+}
+
+export function kwamiIsOnMap(k) {
+  return !!k && k.visible !== false && !k.metadata?.[KWAMI_KEY];
+}
+
+export function requestTransform(heroId, option) {
+  return OBR.broadcast.sendMessage(CH_REQ, { heroId, option }, { destination: "ALL" });
+}
+
+export function tokenSize(item, sceneDpi) {
+  const w = Math.max(item.image.width, item.image.height);
+  return (w / item.grid.dpi) * sceneDpi * Math.abs(item.scale?.x ?? 1);
+}
+
+:root { --bg:#1b1830; --card:#262243; --line:#3a3560; --txt:#f2eefc; --dim:#a39fc4; --acc:#e23b3b; }
+* { box-sizing: border-box; }
+body { margin:0; padding:14px; background:var(--bg); color:var(--txt); font:14px/1.4 "Trebuchet MS", "Segoe UI", sans-serif; }
+h1 { font-size:20px; margin:0 0 10px; letter-spacing:.2px; }
+h2 { font-size:16px; margin:12px 0 8px; }
+h3 { font-size:13px; margin:0 0 8px; color:var(--dim); font-weight:600; }
+nav { display:flex; gap:6px; margin-bottom:10px; }
+nav button { flex:1; background:transparent; border:1px solid var(--line); color:var(--dim); padding:8px; border-radius:8px; cursor:pointer; }
+nav button.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:10px; }
+label { display:block; margin:6px 0; color:var(--dim); font-size:12px; }
+select, input[type=text] { width:100%; margin-top:3px; padding:7px; border-radius:7px; border:1px solid var(--line); background:#15122a; color:var(--txt); }
+input[type=color] { width:34px; height:26px; padding:0; border:none; background:none; vertical-align:middle; cursor:pointer; }
+button { font:inherit; background:#352f5c; color:var(--txt); border:1px solid var(--line); padding:7px 10px; border-radius:8px; cursor:pointer; }
+button:hover:not(:disabled) { border-color:var(--acc); }
+button.primary { background:var(--acc); border-color:var(--acc); width:100%; margin-top:8px; }
+button.danger { background:transparent; color:#ff8a8a; width:100%; }
+button.x { padding:2px 9px; font-size:16px; }
+.row { display:flex; align-items:center; gap:8px; margin:6px 0; }
+.grow { flex:1; }
+.ic { width:34px; height:34px; object-fit:contain; border-radius:8px; background:#15122a; }
+.prev { width:44px; height:44px; object-fit:contain; border-radius:8px; background:#15122a; margin-left:auto; }
+.hint { color:var(--dim); }
+body.chooser { padding:8px; }
+.opt { display:flex; align-items:center; gap:10px; width:100%; margin-bottom:8px; padding:10px; text-align:left; border-left:6px solid var(--c); }
+.opt:disabled { opacity:.45; cursor:not-allowed; }
+.opt small { display:block; color:#ffb4b4; }
+.opt .ic { display:flex; gap:2px; width:auto; height:auto; background:none; }
+.opt .ic img { width:34px; height:34px; object-fit:contain; }
+
+<!doctype html><html><head><meta charset="utf-8"><title>Miraculous</title></head>
+<body><script type="module" src="/background.js"></script></body></html>
+
+import {
+  OBR, buildShape, buildImage, NS, HERO_KEY, KWAMI_KEY, CH_REQ, CH_ANIM, CH_MSG,
+  getCatalog, availableOptions, kwamiIsOnMap, requestTransform, tokenSize,
+} from "./shared.js";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const ease = (t) => t * t * (3 - 2 * t);
+const busy = new Set();
+
+OBR.onReady(() => {
+  // Menu de clique direito nos tokens
+  OBR.contextMenu.create({
+    id: `${NS}/menu`,
+    icons: [{
+      icon: "/icon.svg",
+      label: "Miraculous: transformar",
+      filter: { every: [{ key: "layer", value: "CHARACTER" }], max: 1, permissions: ["UPDATE"] },
+    }],
+    async onClick(ctx, elementId) {
+      const item = ctx.items[0];
+      const cfg = item?.metadata?.[HERO_KEY];
+      if (!cfg) {
+        OBR.notification.show("Esse token ainda não foi configurado como herói. O mestre faz isso no painel Miraculous.", "WARNING");
+        return;
+      }
+      if (cfg.state === "transformed") return requestTransform(item.id, "revert");
+      const opts = availableOptions(cfg);
+      if (!opts.length) {
+        OBR.notification.show("Esse herói não tem nenhuma transformação completa (Miraculous, imagem e Kwami).", "WARNING");
+        return;
+      }
+      if (opts.length === 1) return requestTransform(item.id, opts[0]);
+      OBR.popover.open({
+        id: `${NS}/chooser`,
+        url: `/chooser.html?hero=${item.id}`,
+        width: 320,
+        height: 70 + opts.length * 62,
+        anchorElementId: elementId,
+      });
+    },
+  });
+
+  OBR.broadcast.onMessage(CH_REQ, onRequest);
+  OBR.broadcast.onMessage(CH_ANIM, (ev) => playAnim(ev.data));
+  OBR.broadcast.onMessage(CH_MSG, async (ev) => {
+    const role = await OBR.player.getRole();
+    if (role === "GM" || ev.data.owner === OBR.player.id) OBR.notification.show(ev.data.text, "WARNING");
+  });
+});
+
+// ---------- lógica (só o mestre executa) ----------
+async function onRequest(ev) {
+  if ((await OBR.player.getRole()) !== "GM") return;
+  const { heroId, option } = ev.data;
+  if (busy.has(heroId)) return;
+  busy.add(heroId);
+  try {
+    if (option === "revert") await revert(heroId);
+    else await transform(heroId, option);
+  } catch (e) {
+    console.error(e);
+  } finally {
+    busy.delete(heroId);
+  }
+}
+
+function warn(hero, text) {
+  return OBR.broadcast.sendMessage(CH_MSG, { text, owner: hero.createdUserId }, { destination: "ALL" });
+}
+
+async function transform(heroId, option) {
+  const [hero] = await OBR.scene.items.getItems([heroId]);
+  const cfg = hero?.metadata?.[HERO_KEY];
+  if (!cfg || cfg.state === "transformed") return;
+
+  const idxs = option === "fusion" ? [0, 1] : [option];
+  const slots = idxs.map((i) => cfg.slots?.[i]);
+  const form = option === "fusion" ? cfg.fusion : slots[0];
+  if (!form?.image || slots.some((s) => !s?.kwamiId)) return warn(hero, "Essa transformação não está completa.");
+
+  const catalog = await getCatalog();
+  const kwamis = await OBR.scene.items.getItems(slots.map((s) => s.kwamiId));
+  for (const s of slots) {
+    const k = kwamis.find((x) => x.id === s.kwamiId);
+    if (!kwamiIsOnMap(k)) {
+      const nome = k?.name ? ` (${k.name})` : "";
+      return warn(hero, `O Kwami${nome} não está no mapa, então ${hero.name || "o herói"} não pode se transformar.`);
+    }
+  }
+
+  const dpi = await OBR.scene.grid.getDpi();
+  const color = option === "fusion"
+    ? cfg.fusion.color || "#ffffff"
+    : catalog.find((m) => m.id === slots[0].miraculousId)?.color || "#ff3b30";
+
+  const payload = {
+    color,
+    hero: { x: hero.position.x, y: hero.position.y, size: tokenSize(hero, dpi) },
+    kwamis: kwamis.map((k) => ({
+      x: k.position.x, y: k.position.y, image: k.image, grid: k.grid, scale: k.scale, size: tokenSize(k, dpi),
+    })),
+    dur: 3200,
+    swapAt: 2300,
+  };
+  await OBR.broadcast.sendMessage(CH_ANIM, payload, { destination: "ALL" });
+
+  // o Kwami "some" do mapa (fica escondido até destransformar)
+  const kwamiIds = kwamis.map((k) => k.id);
+  await OBR.scene.items.updateItems(kwamiIds, (items) => {
+    items.forEach((k) => { k.visible = false; k.metadata[KWAMI_KEY] = { heroId }; });
+  });
+
+  await sleep(payload.swapAt);
+
+  await OBR.scene.items.updateItems([heroId], (items) => {
+    const h = items[0];
+    const c = JSON.parse(JSON.stringify(h.metadata[HERO_KEY]));
+    c.normal = c.normal ?? { image: h.image, grid: h.grid };
+    c.state = "transformed";
+    c.active = { kwamiIds, color };
+    h.image = form.image;
+    h.grid = form.grid;
+    h.metadata[HERO_KEY] = c;
+  });
+}
+
+async function revert(heroId) {
+  const [hero] = await OBR.scene.items.getItems([heroId]);
+  const cfg = hero?.metadata?.[HERO_KEY];
+  if (!cfg || cfg.state !== "transformed" || !cfg.normal) return;
+  const dpi = await OBR.scene.grid.getDpi();
+  await OBR.broadcast.sendMessage(CH_ANIM, {
+    color: cfg.active?.color || "#ffffff",
+    hero: { x: hero.position.x, y: hero.position.y, size: tokenSize(hero, dpi) },
+    kwamis: [], dur: 1500, swapAt: 600,
+  }, { destination: "ALL" });
+  await sleep(600);
+
+  const kwamiIds = cfg.active?.kwamiIds ?? [];
+  const size = tokenSize(hero, dpi);
+  await OBR.scene.items.updateItems([heroId], (items) => {
+    const h = items[0];
+    const c = JSON.parse(JSON.stringify(h.metadata[HERO_KEY]));
+    h.image = c.normal.image;
+    h.grid = c.normal.grid;
+    c.state = "normal";
+    delete c.active;
+    h.metadata[HERO_KEY] = c;
+  });
+  if (kwamiIds.length) {
+    const found = await OBR.scene.items.getItems(kwamiIds);
+    await OBR.scene.items.updateItems(found.map((k) => k.id), (items) => {
+      items.forEach((k, i) => {
+        const a = (Math.PI * 2 * i) / items.length + Math.PI / 4;
+        k.position = { x: hero.position.x + Math.cos(a) * size * 0.9, y: hero.position.y + Math.sin(a) * size * 0.9 };
+        k.visible = true;
+        delete k.metadata[KWAMI_KEY];
+      });
+    });
+  }
+}
+
+// ---------- animação (todos os jogadores veem, só localmente) ----------
+let animating = false;
+async function playAnim(p) {
+  if (!(await OBR.scene.isReady())) return;
+  const { x: cx, y: cy, size } = p.hero;
+  const color = p.color;
+  const T_SWAP = p.swapAt / 1000, T_END = p.dur / 1000;
+
+  const circle = (fill, stroke) => buildShape().shapeType("CIRCLE").width(10).height(10)
+    .position({ x: cx, y: cy }).fillColor(color).fillOpacity(fill ? 0 : 0)
+    .strokeColor(color).strokeOpacity(0).strokeWidth(stroke ? 6 : 0)
+    .layer("ATTACHMENT").disableHit(true).locked(true).build();
+
+  const glow = circle(true, false);
+  const rings = [circle(false, true), circle(false, true)];
+  const sparks = Array.from({ length: 8 }, () => circle(true, false));
+  const clones = p.kwamis.map((k) =>
+    buildImage(k.image, k.grid).position({ x: k.x, y: k.y }).scale(k.scale)
+      .layer("ATTACHMENT").disableHit(true).locked(true).build());
+
+  const all = [glow, ...rings, ...sparks, ...clones];
+  const ids = all.map((i) => i.id);
+  await OBR.scene.local.addItems(all);
+
+  const t0 = performance.now();
+  const A = T_SWAP * 0.55; // fase em que o Kwami é puxado
+
+  const timer = setInterval(async () => {
+    if (animating) return;
+    const T = (performance.now() - t0) / 1000;
+    if (T >= T_END) {
+      clearInterval(timer);
+      await OBR.scene.local.deleteItems(ids);
+      return;
+    }
+    animating = true;
+    try {
+      const build = clamp(T / T_SWAP, 0, 1);
+      const fade = T < T_SWAP ? 0 : clamp((T - T_SWAP) / (T_END - T_SWAP), 0, 1);
+      await OBR.scene.local.updateItems(ids, (items) => {
+        // brilho principal
+        const g = items[0];
+        const gd = size * (0.9 + 0.8 * build) * (1 + fade * 0.7);
+        g.width = gd; g.height = gd;
+        g.style.fillOpacity = T < T_SWAP ? 0.12 + 0.55 * build * build : 0.9 * Math.pow(1 - fade, 1.5);
+        // ondas
+        for (let i = 0; i < 2; i++) {
+          const r = items[1 + i];
+          const ph = (T * 0.9 + i / 2) % 1;
+          const d = size * (0.8 + 1.7 * ph);
+          r.width = d; r.height = d;
+          r.style.strokeOpacity = 0.85 * (1 - ph) * (1 - fade);
+        }
+        // faíscas
+        for (let i = 0; i < 8; i++) {
+          const s = items[3 + i];
+          const a = T * 3 + (i * Math.PI * 2) / 8;
+          const r = size * (0.65 + 0.35 * Math.sin(T * 4 + i));
+          const d = size * 0.11;
+          s.width = d; s.height = d;
+          s.position = { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r };
+          s.style.fillOpacity = 0.95 * (1 - fade) * (T > 0.15 ? 1 : T / 0.15);
+        }
+        // Kwamis sendo puxados em espiral
+        p.kwamis.forEach((k, idx) => {
+          const c = items[11 + idx];
+          if (T >= T_SWAP) { c.visible = false; return; }
+          const dx = k.x - cx, dy = k.y - cy;
+          const r0 = Math.hypot(dx, dy), th0 = Math.atan2(dy, dx);
+          const orbitR = size * 0.95;
+          let r, th, f = 1;
+          if (T < A) {
+            const a = ease(T / A);
+            r = r0 * (1 - a) + orbitR * a;
+            th = th0 + a * Math.PI * 2.5;
+          } else {
+            const b = clamp((T - A) / (T_SWAP - A), 0, 1);
+            r = orbitR * (1 - 0.85 * b);
+            th = th0 + Math.PI * 2.5 + b * b * Math.PI * 5 + idx * Math.PI;
+            f = 1 - 0.6 * b;
+          }
+          c.position = { x: cx + Math.cos(th) * r, y: cy + Math.sin(th) * r };
+          c.scale = { x: k.scale.x * f, y: k.scale.y * f };
+        });
+      });
+    } catch (e) {
+      console.error(e);
+    } finally {
+      animating = false;
+    }
+  }, 33);
+}
+
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Transformar</title>
+<link rel="stylesheet" href="/style.css"></head>
+<body class="chooser"><div id="app"></div><script type="module" src="/chooser.js"></script></body></html>
+
+import { OBR, NS, HERO_KEY, getCatalog, availableOptions, kwamiIsOnMap, requestTransform } from "./shared.js";
+
+OBR.onReady(async () => {
+  const app = document.getElementById("app");
+  const heroId = new URLSearchParams(location.search).get("hero");
+  const [hero] = await OBR.scene.items.getItems([heroId]);
+  const cfg = hero?.metadata?.[HERO_KEY];
+  if (!cfg) { app.textContent = "Herói não encontrado."; return; }
+
+  const catalog = await getCatalog();
+  const opts = availableOptions(cfg);
+  const kwamis = await OBR.scene.items.getItems(cfg.slots.map((s) => s?.kwamiId).filter(Boolean));
+  const mir = (id) => catalog.find((m) => m.id === id);
+  const onMap = (slot) => kwamiIsOnMap(kwamis.find((k) => k.id === slot.kwamiId));
+
+  app.innerHTML = "";
+  for (const o of opts) {
+    const slots = o === "fusion" ? [cfg.slots[0], cfg.slots[1]] : [cfg.slots[o]];
+    const ok = slots.every(onMap);
+    const ms = slots.map((s) => mir(s.miraculousId));
+    const color = o === "fusion" ? cfg.fusion.color || "#fff" : ms[0]?.color || "#ff3b30";
+    const title = o === "fusion"
+      ? cfg.fusion.name || `Fusão ${ms.map((m) => m?.name).join(" + ")}`
+      : `Transformar: ${ms[0]?.name ?? "Miraculous"}`;
+    const btn = document.createElement("button");
+    btn.className = "opt";
+    btn.style.setProperty("--c", color);
+    btn.disabled = !ok;
+    btn.innerHTML = `<span class="ic">${ms.map((m) => (m?.icon ? `<img src="${m.icon.image.url}">` : "")).join("")}</span>
+      <span><b>${title}</b>${ok ? "" : `<small>Kwami fora do mapa</small>`}</span>`;
+    btn.onclick = async () => {
+      await requestTransform(heroId, o);
+      OBR.popover.close(`${NS}/chooser`);
+    };
+    app.appendChild(btn);
+  }
+});
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="28" fill="#e23b3b"/>
+  <path d="M32 4a28 28 0 0 1 0 56z" fill="#c42b2b"/>
+  <line x1="32" y1="4" x2="32" y2="60" stroke="#1a1a1a" stroke-width="3"/>
+  <circle cx="21" cy="24" r="4.5" fill="#1a1a1a"/>
+  <circle cx="22" cy="42" r="4.5" fill="#1a1a1a"/>
+  <circle cx="43" cy="30" r="4.5" fill="#1a1a1a"/>
+  <circle cx="42" cy="46" r="3.5" fill="#1a1a1a"/>
+</svg>
+
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Miraculous</title>
+<link rel="stylesheet" href="/style.css"></head>
+<body><div id="app"></div><script type="module" src="/panel.js"></script></body></html>
