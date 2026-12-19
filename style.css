@@ -1,0 +1,29 @@
+:root { --bg:#1b1830; --card:#262243; --line:#3a3560; --txt:#f2eefc; --dim:#a39fc4; --acc:#e23b3b; }
+* { box-sizing: border-box; }
+body { margin:0; padding:14px; background:var(--bg); color:var(--txt); font:14px/1.4 "Trebuchet MS", "Segoe UI", sans-serif; }
+h1 { font-size:20px; margin:0 0 10px; letter-spacing:.2px; }
+h2 { font-size:16px; margin:12px 0 8px; }
+h3 { font-size:13px; margin:0 0 8px; color:var(--dim); font-weight:600; }
+nav { display:flex; gap:6px; margin-bottom:10px; }
+nav button { flex:1; background:transparent; border:1px solid var(--line); color:var(--dim); padding:8px; border-radius:8px; cursor:pointer; }
+nav button.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:10px; }
+label { display:block; margin:6px 0; color:var(--dim); font-size:12px; }
+select, input[type=text] { width:100%; margin-top:3px; padding:7px; border-radius:7px; border:1px solid var(--line); background:#15122a; color:var(--txt); }
+input[type=color] { width:34px; height:26px; padding:0; border:none; background:none; vertical-align:middle; cursor:pointer; }
+button { font:inherit; background:#352f5c; color:var(--txt); border:1px solid var(--line); padding:7px 10px; border-radius:8px; cursor:pointer; }
+button:hover:not(:disabled) { border-color:var(--acc); }
+button.primary { background:var(--acc); border-color:var(--acc); width:100%; margin-top:8px; }
+button.danger { background:transparent; color:#ff8a8a; width:100%; }
+button.x { padding:2px 9px; font-size:16px; }
+.row { display:flex; align-items:center; gap:8px; margin:6px 0; }
+.grow { flex:1; }
+.ic { width:34px; height:34px; object-fit:contain; border-radius:8px; background:#15122a; }
+.prev { width:44px; height:44px; object-fit:contain; border-radius:8px; background:#15122a; margin-left:auto; }
+.hint { color:var(--dim); }
+body.chooser { padding:8px; }
+.opt { display:flex; align-items:center; gap:10px; width:100%; margin-bottom:8px; padding:10px; text-align:left; border-left:6px solid var(--c); }
+.opt:disabled { opacity:.45; cursor:not-allowed; }
+.opt small { display:block; color:#ffb4b4; }
+.opt .ic { display:flex; gap:2px; width:auto; height:auto; background:none; }
+.opt .ic img { width:34px; height:34px; object-fit:contain; }
