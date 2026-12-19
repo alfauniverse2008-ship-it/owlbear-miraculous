@@ -27,3 +27,10 @@ Cada pessoa ajusta o próprio volume no painel Miraculous (o botão Testar toca 
 Frase: cada Miraculous (e a fusão) pode ter uma frase, ex.: "Tikki, transformar!". Ela aparece no menu do clique direito, no botão de escolha e como aviso na tela de todos durante a transformação.
 
 Som: assets/transformacao.mp3 toca na transformação e na destransformação. Para trocar, substitua o arquivo mantendo o nome.
+
+Novo formato (Kwami fixo): na aba Miraculous, cada Miraculous tem o seu Kwami (um token do mapa). No herói, o mestre só liga "Tem" e escolhe a imagem transformada de cada Miraculous. Os jogadores veem todos os Miraculous criados na aba deles e quais o herói tem.
+
+Outros tipos de transformação: ao criar um Miraculous, marque "Sem Kwami". Ele transforma sem precisar de token no mapa.
+Kwami recolocado: se você apagar o token do Kwami e colocar de novo com o mesmo nome, o mapa reconhece como o mesmo.
+Revele-se: clicando no token do Kwami aparece "<Kwami>, revele-se" (frase editável, forma revelada opcional).
+Fusão dos Kwamis (Gimmi): configure na aba Miraculous. No herói que tem os dois Miraculous, aparece "Gimmi, revele-se": os Kwamis se fundem, o grande símbolo (assets/simbolo.png) aparece embaixo e o mapa vira espaço até você encerrar.

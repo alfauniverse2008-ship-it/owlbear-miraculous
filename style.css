@@ -31,3 +31,13 @@ body.chooser { padding:8px; }
 .mirblock { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:8px; }
 .mirblock .row { margin-top:0; }
 .new input[type=text] { margin-bottom:6px; }
+.vol { margin-top:10px; }
+input[type=range] { width:100%; accent-color:var(--acc); }
+.own.on { border-color:var(--acc); }
+.sw { display:flex; align-items:center; gap:6px; margin:0; color:var(--txt); }
+.sw input { width:18px; height:18px; accent-color:var(--acc); }
+.warn { display:block; color:#ffb4b4; margin-top:4px; }
+.chip { font-size:11px; padding:3px 8px; border-radius:99px; background:#15122a; color:var(--dim); }
+.chip.yes { background:var(--acc); color:#fff; }
+.mirblock.locked { opacity:.5; }
+button.go { width:100%; margin-top:8px; background:var(--acc); border-color:var(--acc); }
