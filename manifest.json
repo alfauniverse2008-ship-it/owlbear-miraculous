@@ -4,13 +4,13 @@
   "manifest_version": 1,
   "description": "Transformações de Miraculous com Kwami, brilho e fusão.",
   "author": "Eduardo",
-  "icon": "/icon.svg",
+  "icon": "icon.svg",
   "action": {
     "title": "Miraculous",
-    "icon": "/icon.svg",
-    "popover": "/index.html",
+    "icon": "icon.svg",
+    "popover": "index.html",
     "height": 580,
     "width": 380
   },
-  "background_url": "/background.html"
+  "background_url": "background.html"
 }

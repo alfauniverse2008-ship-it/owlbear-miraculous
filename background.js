@@ -13,7 +13,7 @@ OBR.onReady(() => {
   OBR.contextMenu.create({
     id: `${NS}/menu`,
     icons: [{
-      icon: "/icon.svg",
+      icon: new URL("icon.svg", location.href).href,
       label: "Miraculous: transformar",
       filter: { every: [{ key: "layer", value: "CHARACTER" }], max: 1, permissions: ["UPDATE"] },
     }],
@@ -33,7 +33,7 @@ OBR.onReady(() => {
       if (opts.length === 1) return requestTransform(item.id, opts[0]);
       OBR.popover.open({
         id: `${NS}/chooser`,
-        url: `/chooser.html?hero=${item.id}`,
+        url: new URL(`chooser.html?hero=${item.id}`, location.href).href,
         width: 320,
         height: 70 + opts.length * 62,
         anchorElementId: elementId,
