@@ -1,17 +1,19 @@
 import {
-  OBR, HERO_KEY, CATALOG_KEY, getCatalog, saveCatalog, pickImage, newCfg, requestTransform,
+  OBR, HERO_KEY, CATALOG_KEY, getCatalog, saveCatalog, newCfg, requestTransform, CH_PICK, DRAFT_KEY,
 } from "./shared.js";
 import { getVolume, setVolume, synth } from "./sound.js";
 
 const app = document.getElementById("app");
 let role = "PLAYER", tab = "herois", catalog = [], selId = null, hero = null, others = [];
-let draft = { name: "", color: "#e23b3b", icon: null };
+let draft = { name: "", phrase: "", color: "#e23b3b", icon: null };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 OBR.onReady(async () => {
   role = await OBR.player.getRole();
   catalog = await getCatalog();
+  const pmd = await OBR.player.getMetadata();
+  if (pmd[DRAFT_KEY]) draft = { ...draft, ...pmd[DRAFT_KEY] };
   const sel = await OBR.player.getSelection();
   selId = sel?.length === 1 ? sel[0] : null;
   await loadHero();
@@ -37,6 +39,7 @@ async function loadHero() {
 async function saveCfg(mutator) {
   const cfg = JSON.parse(JSON.stringify(hero.metadata[HERO_KEY] ?? newCfg()));
   mutator(cfg);
+  cfg.iconId = cfg.slots[0]?.miraculousId ?? cfg.slots[1]?.miraculousId ?? null;
   await OBR.scene.items.updateItems([hero.id], (items) => { items[0].metadata[HERO_KEY] = cfg; });
   hero.metadata[HERO_KEY] = cfg;
   render();
@@ -66,17 +69,21 @@ function volumeRow() {
 
 function catalogView() {
   const rows = catalog.map((m) => `
-    <div class="row mir">
-      ${m.icon ? `<img class="ic" src="${m.icon.image.url}">` : `<span class="ic empty"></span>`}
-      <span class="grow">${esc(m.name)}</span>
-      <input type="color" value="${m.color}" data-act="mcolor" data-id="${m.id}">
-      <button class="x" data-act="mdel" data-id="${m.id}" title="Apagar">×</button>
+    <div class="mirblock">
+      <div class="row mir">
+        ${m.icon ? `<img class="ic" src="${m.icon.image.url}">` : `<span class="ic empty"></span>`}
+        <span class="grow">${esc(m.name)}</span>
+        <input type="color" value="${m.color}" data-act="mcolor" data-id="${m.id}">
+        <button class="x" data-act="mdel" data-id="${m.id}" title="Apagar">×</button>
+      </div>
+      <input type="text" placeholder="Frase de transformação (ex.: Tikki, transformar!)" value="${esc(m.phrase)}" data-act="mphrase" data-id="${m.id}">
     </div>`).join("");
   return `
     <section>${rows || `<p class="hint">Nenhum Miraculous criado ainda.</p>`}</section>
     <section class="new">
       <h3>Novo Miraculous</h3>
       <input type="text" placeholder="Nome (ex.: Miraculous da Joaninha)" value="${esc(draft.name)}" data-act="dname">
+      <input type="text" placeholder="Frase de transformação (ex.: Tikki, transformar!)" value="${esc(draft.phrase)}" data-act="dphrase">
       <div class="row">
         <label>Cor do brilho <input type="color" value="${draft.color}" data-act="dcolor"></label>
         <button data-act="dicon">${draft.icon ? "Trocar ícone" : "Escolher ícone"}</button>
@@ -114,6 +121,7 @@ function heroView() {
   const fusion = both ? `<section>
       <h3>Fusão (usa os dois Kwamis)</h3>
       <input type="text" placeholder="Nome da fusão" value="${esc(c.fusion.name)}" data-act="fname">
+      <input type="text" placeholder="Frase da fusão (ex.: Tikki, Plagg, fusão!)" value="${esc(c.fusion.phrase)}" data-act="fphrase">
       <div class="row">
         <label>Cor <input type="color" value="${c.fusion.color || "#ffffff"}" data-act="fcolor"></label>
         <button data-act="fimg">${c.fusion.image ? "Trocar" : "Escolher"} imagem</button>
@@ -124,6 +132,11 @@ function heroView() {
     ${cfg ? `<button class="danger" data-act="clear">Remover configuração deste token</button>` : ""}`;
 }
 
+// o painel fecha quando a biblioteca abre, então quem escolhe é o background
+function pick(data) {
+  return OBR.broadcast.sendMessage(CH_PICK, data, { destination: "LOCAL" });
+}
+
 // ---------- eventos ----------
 app.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act]");
@@ -131,17 +144,18 @@ app.addEventListener("click", async (e) => {
   const a = b.dataset.act, slot = Number(b.dataset.slot);
   if (a === "tab") { tab = b.dataset.tab; render(); }
   else if (a === "vtest") synth("transform", 2.3);
-  else if (a === "dicon") { const r = await pickImage(); if (r) { draft.icon = r; render(); } }
+  else if (a === "dicon") { await OBR.player.setMetadata({ [DRAFT_KEY]: draft }); await pick({ kind: "icon" }); }
   else if (a === "madd") {
     if (!draft.name.trim()) return OBR.notification.show("Dê um nome ao Miraculous.", "WARNING");
-    catalog = [...catalog, { id: crypto.randomUUID(), name: draft.name.trim(), color: draft.color, icon: draft.icon }];
+    catalog = [...catalog, { id: crypto.randomUUID(), name: draft.name.trim(), phrase: draft.phrase.trim(), color: draft.color, icon: draft.icon }];
     await saveCatalog(catalog);
-    draft = { name: "", color: "#e23b3b", icon: null };
+    draft = { name: "", phrase: "", color: "#e23b3b", icon: null };
+    await OBR.player.setMetadata({ [DRAFT_KEY]: null });
     render();
   }
   else if (a === "mdel") { catalog = catalog.filter((m) => m.id !== b.dataset.id); await saveCatalog(catalog); render(); }
-  else if (a === "slotimg") { const r = await pickImage(); if (r) saveCfg((c) => { c.slots[slot] = { ...c.slots[slot], ...r }; }); }
-  else if (a === "fimg") { const r = await pickImage(); if (r) saveCfg((c) => { c.fusion = { ...c.fusion, ...r }; }); }
+  else if (a === "slotimg") await pick({ kind: "slot", heroId: hero.id, slot });
+  else if (a === "fimg") await pick({ kind: "fusion", heroId: hero.id });
   else if (a === "revert") { await requestTransform(hero.id, "revert"); OBR.popover.close("com.github.owlbear-rodeo.action"); }
   else if (a === "clear") {
     await OBR.scene.items.updateItems([hero.id], (items) => { delete items[0].metadata[HERO_KEY]; });
@@ -162,6 +176,11 @@ app.addEventListener("change", async (e) => {
     catalog = catalog.map((m) => (m.id === t.dataset.id ? { ...m, color: t.value } : m));
     await saveCatalog(catalog);
   }
+  else if (a === "mphrase") {
+    catalog = catalog.map((m) => (m.id === t.dataset.id ? { ...m, phrase: t.value } : m));
+    await saveCatalog(catalog);
+  }
+  else if (a === "fphrase") saveCfg((c) => { c.fusion.phrase = t.value; });
   else if (a === "slotm") saveCfg((c) => { c.slots[slot] = { ...c.slots[slot], miraculousId: t.value || undefined }; });
   else if (a === "slotk") saveCfg((c) => { c.slots[slot] = { ...c.slots[slot], kwamiId: t.value || undefined }; });
   else if (a === "fname") saveCfg((c) => { c.fusion.name = t.value; });

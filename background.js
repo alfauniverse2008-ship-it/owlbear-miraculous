@@ -1,6 +1,7 @@
 import {
   OBR, buildShape, buildImage, NS, HERO_KEY, KWAMI_KEY, CH_REQ, CH_ANIM, CH_MSG,
   getCatalog, availableOptions, kwamiIsOnMap, requestTransform, tokenSize,
+  CH_PICK, DRAFT_KEY, pickImage, newCfg,
 } from "./shared.js";
 import { playSound } from "./sound.js";
 
@@ -10,40 +11,17 @@ const ease = (t) => t * t * (3 - 2 * t);
 const busy = new Set();
 
 OBR.onReady(() => {
-  // Menu de clique direito nos tokens
-  OBR.contextMenu.create({
-    id: `${NS}/menu`,
-    icons: [{
-      icon: new URL("icon.svg", location.href).href,
-      label: "Miraculous: transformar",
-      filter: { every: [{ key: "layer", value: "CHARACTER" }], max: 1, permissions: ["UPDATE"] },
-    }],
-    async onClick(ctx, elementId) {
-      const item = ctx.items[0];
-      const cfg = item?.metadata?.[HERO_KEY];
-      if (!cfg) {
-        OBR.notification.show("Esse token ainda não foi configurado como herói. O mestre faz isso no painel Miraculous.", "WARNING");
-        return;
-      }
-      if (cfg.state === "transformed") return requestTransform(item.id, "revert");
-      const opts = availableOptions(cfg);
-      if (!opts.length) {
-        OBR.notification.show("Esse herói não tem nenhuma transformação completa (Miraculous, imagem e Kwami).", "WARNING");
-        return;
-      }
-      if (opts.length === 1) return requestTransform(item.id, opts[0]);
-      OBR.popover.open({
-        id: `${NS}/chooser`,
-        url: new URL(`chooser.html?hero=${item.id}`, location.href).href,
-        width: 320,
-        height: 70 + opts.length * 62,
-        anchorElementId: elementId,
-      });
-    },
-  });
+  buildMenu();
+  OBR.room.onMetadataChange(() => buildMenu());
+  migrate();
+  OBR.scene.onReadyChange((r) => { if (r) migrate(); });
 
+  OBR.broadcast.onMessage(CH_PICK, onPick);
   OBR.broadcast.onMessage(CH_REQ, onRequest);
-  OBR.broadcast.onMessage(CH_ANIM, (ev) => playAnim(ev.data));
+  OBR.broadcast.onMessage(CH_ANIM, (ev) => {
+    if (ev.data.phrase) OBR.notification.show(ev.data.phrase, "INFO");
+    playAnim(ev.data);
+  });
   OBR.broadcast.onMessage(CH_MSG, async (ev) => {
     const role = await OBR.player.getRole();
     if (role === "GM" || ev.data.owner === OBR.player.id) OBR.notification.show(ev.data.text, "WARNING");
@@ -95,8 +73,12 @@ async function transform(heroId, option) {
     ? cfg.fusion.color || "#ffffff"
     : catalog.find((m) => m.id === slots[0].miraculousId)?.color || "#ff3b30";
 
+  const phrase = option === "fusion"
+    ? cfg.fusion.phrase
+    : catalog.find((m) => m.id === slots[0].miraculousId)?.phrase;
   const payload = {
     color,
+    phrase,
     hero: { x: hero.position.x, y: hero.position.y, size: tokenSize(hero, dpi) },
     kwamis: kwamis.map((k) => ({
       x: k.position.x, y: k.position.y, image: k.image, grid: k.grid, scale: k.scale, size: tokenSize(k, dpi),
@@ -254,4 +236,83 @@ async function playAnim(p) {
       animating = false;
     }
   }, 33);
+}
+
+// Escolha de imagem feita aqui (o painel fecha quando a biblioteca abre)
+async function onPick(ev) {
+  const { kind, heroId, slot } = ev.data;
+  const r = await pickImage();
+  if (!r) { OBR.action.open(); return; }
+  if (kind === "icon") {
+    const md = await OBR.player.getMetadata();
+    const d = md[DRAFT_KEY] ?? { name: "", color: "#e23b3b" };
+    await OBR.player.setMetadata({ [DRAFT_KEY]: { ...d, icon: r } });
+  } else {
+    await OBR.scene.items.updateItems([heroId], (items) => {
+      const h = items[0];
+      const cfg = JSON.parse(JSON.stringify(h.metadata[HERO_KEY] ?? newCfg()));
+      if (kind === "slot") cfg.slots[slot] = { ...cfg.slots[slot], ...r };
+      else cfg.fusion = { ...cfg.fusion, ...r };
+      h.metadata[HERO_KEY] = cfg;
+    });
+  }
+  OBR.action.open(); // reabre o painel já com a imagem salva
+}
+
+// ---------- menu de clique direito (ícone e frase de cada Miraculous) ----------
+const MENU_ID = `${NS}/menu`;
+async function buildMenu() {
+  const catalog = await getCatalog();
+  const mk = (icon, label, extra) => ({
+    icon, label,
+    filter: { every: [{ key: "layer", value: "CHARACTER" }, ...extra], max: 1, permissions: ["UPDATE"] },
+  });
+  const transformed = { key: ["metadata", HERO_KEY, "state"], value: "transformed" };
+  const icons = [];
+  for (const m of catalog) {
+    const url = m.icon?.image?.url || "/icon.svg";
+    const cond = [{ key: ["metadata", HERO_KEY, "iconId"], value: m.id }];
+    icons.push(mk(url, "Destransformar", [...cond, transformed]));
+    icons.push(mk(url, m.phrase || `Transformar: ${m.name}`, cond));
+  }
+  icons.push(mk("/icon.svg", "Destransformar", [transformed]));
+  icons.push(mk("/icon.svg", "Miraculous: transformar", []));
+  try { await OBR.contextMenu.remove(MENU_ID); } catch (e) { /* ainda não existia */ }
+  OBR.contextMenu.create({ id: MENU_ID, icons, onClick: onMenuClick });
+}
+
+async function onMenuClick(ctx, elementId) {
+  const item = ctx.items[0];
+  const cfg = item?.metadata?.[HERO_KEY];
+  if (!cfg) {
+    OBR.notification.show("Esse token ainda não foi configurado como herói. O mestre faz isso no painel Miraculous.", "WARNING");
+    return;
+  }
+  if (cfg.state === "transformed") return requestTransform(item.id, "revert");
+  const opts = availableOptions(cfg);
+  if (!opts.length) {
+    OBR.notification.show("Esse herói não tem nenhuma transformação completa (Miraculous, imagem e Kwami).", "WARNING");
+    return;
+  }
+  if (opts.length === 1) return requestTransform(item.id, opts[0]);
+  OBR.popover.open({
+    id: `${NS}/chooser`,
+    url: `/chooser.html?hero=${item.id}`,
+    width: 320,
+    height: 70 + opts.length * 62,
+    anchorElementId: elementId,
+  });
+}
+
+// heróis configurados antes desta versão ganham o campo do ícone
+async function migrate() {
+  if ((await OBR.player.getRole()) !== "GM") return;
+  if (!(await OBR.scene.isReady())) return;
+  const hs = await OBR.scene.items.getItems((i) => i.metadata?.[HERO_KEY] && i.metadata[HERO_KEY].iconId === undefined);
+  if (!hs.length) return;
+  await OBR.scene.items.updateItems(hs.map((h) => h.id), (items) => items.forEach((h) => {
+    const c = JSON.parse(JSON.stringify(h.metadata[HERO_KEY]));
+    c.iconId = c.slots?.[0]?.miraculousId ?? c.slots?.[1]?.miraculousId ?? null;
+    h.metadata[HERO_KEY] = c;
+  }));
 }

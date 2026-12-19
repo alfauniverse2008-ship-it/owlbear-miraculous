@@ -27,3 +27,7 @@ body.chooser { padding:8px; }
 .opt small { display:block; color:#ffb4b4; }
 .opt .ic { display:flex; gap:2px; width:auto; height:auto; background:none; }
 .opt .ic img { width:34px; height:34px; object-fit:contain; }
+
+.mirblock { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:8px; }
+.mirblock .row { margin-top:0; }
+.new input[type=text] { margin-bottom:6px; }

@@ -20,8 +20,8 @@ OBR.onReady(async () => {
     const ms = slots.map((s) => mir(s.miraculousId));
     const color = o === "fusion" ? cfg.fusion.color || "#fff" : ms[0]?.color || "#ff3b30";
     const title = o === "fusion"
-      ? cfg.fusion.name || `Fusão ${ms.map((m) => m?.name).join(" + ")}`
-      : `Transformar: ${ms[0]?.name ?? "Miraculous"}`;
+      ? cfg.fusion.phrase || cfg.fusion.name || `Fusão ${ms.map((m) => m?.name).join(" + ")}`
+      : ms[0]?.phrase || `Transformar: ${ms[0]?.name ?? "Miraculous"}`;
     const btn = document.createElement("button");
     btn.className = "opt";
     btn.style.setProperty("--c", color);

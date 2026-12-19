@@ -8,6 +8,8 @@ export const CATALOG_KEY = `${NS}/catalog`;
 export const CH_REQ = `${NS}/request`;
 export const CH_ANIM = `${NS}/anim`;
 export const CH_MSG = `${NS}/msg`;
+export const CH_PICK = `${NS}/pick`;
+export const DRAFT_KEY = `${NS}/draft`;
 
 export async function getCatalog() {
   const md = await OBR.room.getMetadata();
