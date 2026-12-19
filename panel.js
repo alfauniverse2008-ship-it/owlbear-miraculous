@@ -1,6 +1,7 @@
 import {
   OBR, HERO_KEY, CATALOG_KEY, getCatalog, saveCatalog, pickImage, newCfg, requestTransform,
 } from "./shared.js";
+import { getVolume, setVolume, synth } from "./sound.js";
 
 const app = document.getElementById("app");
 let role = "PLAYER", tab = "herois", catalog = [], selId = null, hero = null, others = [];
@@ -43,7 +44,7 @@ async function saveCfg(mutator) {
 
 function render() {
   if (role !== "GM") {
-    app.innerHTML = `<h1>Miraculous</h1><p class="hint">Quem configura é o mestre. Para se transformar, clique com o botão direito no seu token e escolha <b>Miraculous: transformar</b>.</p>`;
+    app.innerHTML = `<h1>Miraculous</h1><p class="hint">Quem configura é o mestre. Para se transformar, clique com o botão direito no seu token e escolha <b>Miraculous: transformar</b>.</p>${volumeRow()}`;
     return;
   }
   app.innerHTML = `
@@ -52,7 +53,15 @@ function render() {
       <button data-act="tab" data-tab="herois" class="${tab === "herois" ? "on" : ""}">Herói selecionado</button>
       <button data-act="tab" data-tab="miraculous" class="${tab === "miraculous" ? "on" : ""}">Miraculous</button>
     </nav>
-    ${tab === "herois" ? heroView() : catalogView()}`;
+    ${tab === "herois" ? heroView() : catalogView()}
+    ${volumeRow()}`;
+}
+
+
+function volumeRow() {
+  return `<section class="vol"><label>Volume do som da transformação
+    <div class="row"><input type="range" min="0" max="100" value="${Math.round(getVolume() * 100)}" data-act="vol" class="grow">
+    <button data-act="vtest">Testar</button></div></label></section>`;
 }
 
 function catalogView() {
@@ -121,6 +130,7 @@ app.addEventListener("click", async (e) => {
   if (!b || b.tagName === "SELECT" || b.tagName === "INPUT") return;
   const a = b.dataset.act, slot = Number(b.dataset.slot);
   if (a === "tab") { tab = b.dataset.tab; render(); }
+  else if (a === "vtest") synth("transform", 2.3);
   else if (a === "dicon") { const r = await pickImage(); if (r) { draft.icon = r; render(); } }
   else if (a === "madd") {
     if (!draft.name.trim()) return OBR.notification.show("Dê um nome ao Miraculous.", "WARNING");
@@ -141,7 +151,8 @@ app.addEventListener("click", async (e) => {
 
 app.addEventListener("input", (e) => {
   const a = e.target.dataset.act;
-  if (a === "dname") draft.name = e.target.value;
+  if (a === "vol") setVolume(Number(e.target.value) / 100);
+  else if (a === "dname") draft.name = e.target.value;
   else if (a === "dcolor") draft.color = e.target.value;
 });
 

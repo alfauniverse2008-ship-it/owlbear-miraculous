@@ -18,3 +18,8 @@ O Owlbear precisa de um link público para a pasta. O jeito mais fácil e gráti
 
 Regras: sem o Kwami visível no mapa, não transforma. Fusão exige os dois Kwamis no mapa.
 O mestre precisa estar online (é a conta dele que aplica a mudança, assim os jogadores também podem transformar).
+
+## Som
+Toca para todos junto com a animação. Por padrão é um som mágico gerado pela própria extensão.
+Para usar um som seu (por exemplo, o da série), coloque um arquivo chamado transformacao.mp3 na mesma pasta do manifest.json.
+Cada pessoa ajusta o próprio volume no painel Miraculous (o botão Testar toca o som).

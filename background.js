@@ -2,6 +2,7 @@ import {
   OBR, buildShape, buildImage, NS, HERO_KEY, KWAMI_KEY, CH_REQ, CH_ANIM, CH_MSG,
   getCatalog, availableOptions, kwamiIsOnMap, requestTransform, tokenSize,
 } from "./shared.js";
+import { playSound } from "./sound.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -168,6 +169,7 @@ async function playAnim(p) {
   const { x: cx, y: cy, size } = p.hero;
   const color = p.color;
   const T_SWAP = p.swapAt / 1000, T_END = p.dur / 1000;
+  playSound(p.kwamis.length ? "transform" : "revert", T_SWAP);
 
   const circle = (fill, stroke) => buildShape().shapeType("CIRCLE").width(10).height(10)
     .position({ x: cx, y: cy }).fillColor(color).fillOpacity(fill ? 0 : 0)
