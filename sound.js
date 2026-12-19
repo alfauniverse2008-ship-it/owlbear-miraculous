@@ -1,4 +1,4 @@
-// Som da transformação. Se existir "transformacao.mp3" na pasta, toca ele;
+// Som da transformação. Toca assets/transformacao.mp3;
 // se não, gera um som mágico (brilho subindo + impacto) com WebAudio.
 const NS = "com.miraculous.transform";
 const VOL_KEY = `${NS}/volume`;
@@ -69,14 +69,11 @@ export function synth(kind, swap = 2.3) {
   }
 }
 
+// Mesmo som (assets/transformacao.mp3) para transformar e destransformar
 export function playSound(kind, swap) {
   if (getVolume() <= 0) return;
-  if (kind === "transform") {
-    const a = new Audio(new URL("transformacao.mp3", location.href).href);
-    a.volume = getVolume();
-    a.addEventListener("error", () => synth(kind, swap), { once: true });
-    a.play().catch(() => {});
-  } else {
-    synth(kind, swap);
-  }
+  const a = new Audio(new URL("assets/transformacao.mp3", location.href).href);
+  a.volume = getVolume();
+  a.addEventListener("error", () => synth(kind, swap), { once: true });
+  a.play().catch(() => {});
 }

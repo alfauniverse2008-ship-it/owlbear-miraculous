@@ -25,3 +25,5 @@ Para usar um som seu (por exemplo, o da série), coloque um arquivo chamado tran
 Cada pessoa ajusta o próprio volume no painel Miraculous (o botão Testar toca o som).
 
 Frase: cada Miraculous (e a fusão) pode ter uma frase, ex.: "Tikki, transformar!". Ela aparece no menu do clique direito, no botão de escolha e como aviso na tela de todos durante a transformação.
+
+Som: assets/transformacao.mp3 toca na transformação e na destransformação. Para trocar, substitua o arquivo mantendo o nome.

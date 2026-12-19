@@ -9,6 +9,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = (t) => t * t * (3 - 2 * t);
 const busy = new Set();
+const WIPE_MS = 2600; // tempo da "troca subindo" (brilho varrendo do pé até a cabeça)
+
+function heroGeom(h, dpi) {
+  const sx = (dpi / h.grid.dpi) * h.scale.x, sy = (dpi / h.grid.dpi) * h.scale.y;
+  return {
+    x: h.position.x, y: h.position.y, size: tokenSize(h, dpi),
+    tlx: h.position.x - h.grid.offset.x * sx, tly: h.position.y - h.grid.offset.y * sy,
+    w: h.image.width * Math.abs(sx), h: h.image.height * Math.abs(sy),
+    image: h.image, grid: h.grid, scale: h.scale, rotation: h.rotation ?? 0,
+  };
+}
 
 OBR.onReady(() => {
   buildMenu();
@@ -79,12 +90,13 @@ async function transform(heroId, option) {
   const payload = {
     color,
     phrase,
-    hero: { x: hero.position.x, y: hero.position.y, size: tokenSize(hero, dpi) },
+    hero: heroGeom(hero, dpi),
     kwamis: kwamis.map((k) => ({
       x: k.position.x, y: k.position.y, image: k.image, grid: k.grid, scale: k.scale, size: tokenSize(k, dpi),
     })),
-    dur: 3200,
     swapAt: 2300,
+    wipe: WIPE_MS,
+    dur: 2300 + WIPE_MS + 500,
   };
   await OBR.broadcast.sendMessage(CH_ANIM, payload, { destination: "ALL" });
 
@@ -115,10 +127,10 @@ async function revert(heroId) {
   const dpi = await OBR.scene.grid.getDpi();
   await OBR.broadcast.sendMessage(CH_ANIM, {
     color: cfg.active?.color || "#ffffff",
-    hero: { x: hero.position.x, y: hero.position.y, size: tokenSize(hero, dpi) },
-    kwamis: [], dur: 1500, swapAt: 600,
+    hero: heroGeom(hero, dpi),
+    kwamis: [], swapAt: 400, wipe: WIPE_MS, dur: 400 + WIPE_MS + 500,
   }, { destination: "ALL" });
-  await sleep(600);
+  await sleep(400);
 
   const kwamiIds = cfg.active?.kwamiIds ?? [];
   const size = tokenSize(hero, dpi);
@@ -146,31 +158,68 @@ async function revert(heroId) {
 
 // ---------- animação (todos os jogadores veem, só localmente) ----------
 let animating = false;
+
+// corta a imagem do token em faixas horizontais (para a troca "subindo")
+async function sliceImage(image, grid, n) {
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = image.url; });
+  const f = image.width / img.naturalWidth;
+  const w = img.naturalWidth, h = img.naturalHeight;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const ya = Math.max(0, Math.floor((i * h) / n) - 1);
+    const yb = Math.min(h, Math.floor(((i + 1) * h) / n) + 1); // 1px de sobreposição evita linhas
+    const c = document.createElement("canvas");
+    c.width = w; c.height = yb - ya;
+    c.getContext("2d").drawImage(img, 0, ya, w, yb - ya, 0, 0, w, yb - ya);
+    out.push({
+      image: { url: c.toDataURL("image/png"), mime: "image/png", width: image.width, height: (yb - ya) * f },
+      grid: { dpi: grid.dpi, offset: { x: grid.offset.x, y: grid.offset.y - ya * f } },
+      centerFrac: (i + 0.5) / n, // posição da faixa no token (0 = topo, 1 = pé)
+    });
+  }
+  return out;
+}
+
 async function playAnim(p) {
   if (!(await OBR.scene.isReady())) return;
-  const { x: cx, y: cy, size } = p.hero;
+  const t0 = performance.now();
+  const H = p.hero;
+  const { x: cx, y: cy, size } = H;
   const color = p.color;
-  const T_SWAP = p.swapAt / 1000, T_END = p.dur / 1000;
-  playSound(p.kwamis.length ? "transform" : "revert", T_SWAP);
+  const T_SWAP = p.swapAt / 1000, WIPE = p.wipe / 1000, T_WIPE_END = T_SWAP + WIPE, T_END = p.dur / 1000;
+  const N_SP = 8, N_TR = 12, N_STRIPS = 16;
 
-  const circle = (fill, stroke) => buildShape().shapeType("CIRCLE").width(10).height(10)
-    .position({ x: cx, y: cy }).fillColor(color).fillOpacity(fill ? 0 : 0)
-    .strokeColor(color).strokeOpacity(0).strokeWidth(stroke ? 6 : 0)
+  // som (mesmo para transformar e destransformar)
+  try { playSound(p.kwamis.length ? "transform" : "revert", T_SWAP); } catch (e) { /* sem som */ }
+
+  let strips = [];
+  try { strips = await sliceImage(H.image, H.grid, N_STRIPS); } catch (e) { strips = []; }
+
+  const circle = (fill, stroke, col = color) => buildShape().shapeType("CIRCLE").width(10).height(10)
+    .position({ x: cx, y: cy }).fillColor(col).fillOpacity(0)
+    .strokeColor(col).strokeOpacity(0).strokeWidth(stroke ? 6 : 0)
     .layer("ATTACHMENT").disableHit(true).locked(true).build();
 
   const glow = circle(true, false);
   const rings = [circle(false, true), circle(false, true)];
-  const sparks = Array.from({ length: 8 }, () => circle(true, false));
+  const sparks = Array.from({ length: N_SP }, (_, i) => circle(true, false, i % 3 === 0 ? "#ffffff" : color));
+  const trail = Array.from({ length: N_TR }, (_, i) => circle(true, false, i % 2 ? "#ffffff" : color));
   const clones = p.kwamis.map((k) =>
     buildImage(k.image, k.grid).position({ x: k.x, y: k.y }).scale(k.scale)
       .layer("ATTACHMENT").disableHit(true).locked(true).build());
+  const stripItems = strips.map((s) =>
+    buildImage(s.image, s.grid).position({ x: cx, y: cy }).scale(H.scale).rotation(H.rotation)
+      .layer("ATTACHMENT").disableHit(true).locked(true).build());
 
-  const all = [glow, ...rings, ...sparks, ...clones];
+  const all = [glow, ...rings, ...sparks, ...trail, ...clones, ...stripItems];
   const ids = all.map((i) => i.id);
+  const SP = 3, TR = SP + N_SP, CL = TR + N_TR, ST = CL + clones.length;
   await OBR.scene.local.addItems(all);
 
-  const t0 = performance.now();
   const A = T_SWAP * 0.55; // fase em que o Kwami é puxado
+  const rnd = (k) => { const v = Math.sin(k * 12.9898) * 43758.5453; return v - Math.floor(v); };
 
   const timer = setInterval(async () => {
     if (animating) return;
@@ -183,34 +232,58 @@ async function playAnim(p) {
     animating = true;
     try {
       const build = clamp(T / T_SWAP, 0, 1);
-      const fade = T < T_SWAP ? 0 : clamp((T - T_SWAP) / (T_END - T_SWAP), 0, 1);
+      const q = clamp((T - T_SWAP) / WIPE, 0, 1);               // progresso da troca (0 = pé, 1 = cabeça)
+      const fade = clamp((T - T_WIPE_END) / (T_END - T_WIPE_END), 0, 1);
+      const bottom = H.tly + H.h, bandY = bottom - q * H.h;
+      const wiping = T >= T_SWAP && T < T_WIPE_END;
+
       await OBR.scene.local.updateItems(ids, (items) => {
         // brilho principal
         const g = items[0];
-        const gd = size * (0.9 + 0.8 * build) * (1 + fade * 0.7);
+        const gd = size * (0.9 + 0.8 * build) * (1 + fade * 0.5);
         g.width = gd; g.height = gd;
-        g.style.fillOpacity = T < T_SWAP ? 0.12 + 0.55 * build * build : 0.9 * Math.pow(1 - fade, 1.5);
+        g.style.fillOpacity = T < T_SWAP ? 0.12 + 0.5 * build * build
+          : T < T_WIPE_END ? 0.4 + 0.08 * Math.sin(T * 9)
+          : 0.4 * (1 - fade);
         // ondas
         for (let i = 0; i < 2; i++) {
           const r = items[1 + i];
           const ph = (T * 0.9 + i / 2) % 1;
           const d = size * (0.8 + 1.7 * ph);
           r.width = d; r.height = d;
-          r.style.strokeOpacity = 0.85 * (1 - ph) * (1 - fade);
+          r.style.strokeOpacity = 0.8 * (1 - ph) * (1 - fade);
         }
-        // faíscas
-        for (let i = 0; i < 8; i++) {
-          const s = items[3 + i];
-          const a = T * 3 + (i * Math.PI * 2) / 8;
-          const r = size * (0.65 + 0.35 * Math.sin(T * 4 + i));
-          const d = size * 0.11;
+        // faíscas: orbitam o herói; na troca viram o anel que sobe pelo corpo
+        for (let i = 0; i < N_SP; i++) {
+          const s = items[SP + i];
+          const a = T * (wiping ? 6 : 3) + (i * Math.PI * 2) / N_SP;
+          let x, y, op;
+          if (T < T_SWAP) {
+            const r = size * (0.65 + 0.35 * Math.sin(T * 4 + i));
+            x = cx + Math.cos(a) * r; y = cy + Math.sin(a) * r;
+            op = 0.95 * (T > 0.15 ? 1 : T / 0.15);
+          } else {
+            x = cx + Math.cos(a) * H.w * 0.5; y = bandY + Math.sin(a) * H.h * 0.035;
+            op = wiping ? 1 : 0.95 * (1 - fade) * (T < T_WIPE_END ? 1 : 0);
+          }
+          const d = size * (wiping ? 0.14 : 0.11);
           s.width = d; s.height = d;
-          s.position = { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r };
-          s.style.fillOpacity = 0.95 * (1 - fade) * (T > 0.15 ? 1 : T / 0.15);
+          s.position = { x, y };
+          s.style.fillOpacity = op;
+        }
+        // rastro de brilhos logo abaixo do anel
+        for (let k = 0; k < N_TR; k++) {
+          const t = items[TR + k];
+          if (!wiping) { t.style.fillOpacity = 0; continue; }
+          const u = k / N_TR;
+          const d = size * 0.08 * (1 - u * 0.6);
+          t.width = d; t.height = d;
+          t.position = { x: cx + (rnd(k + 1) - 0.5) * H.w * 0.85, y: bandY + (0.04 + u * 0.24) * H.h };
+          t.style.fillOpacity = 0.95 * (1 - u) * (0.6 + 0.4 * Math.sin(T * 22 + k * 2));
         }
         // Kwamis sendo puxados em espiral
         p.kwamis.forEach((k, idx) => {
-          const c = items[11 + idx];
+          const c = items[CL + idx];
           if (T >= T_SWAP) { c.visible = false; return; }
           const dx = k.x - cx, dy = k.y - cy;
           const r0 = Math.hypot(dx, dy), th0 = Math.atan2(dy, dx);
@@ -228,6 +301,11 @@ async function playAnim(p) {
           }
           c.position = { x: cx + Math.cos(th) * r, y: cy + Math.sin(th) * r };
           c.scale = { x: k.scale.x * f, y: k.scale.y * f };
+        });
+        // roupa antiga some de baixo para cima, revelando a nova por baixo
+        strips.forEach((s, i) => {
+          const sy = H.tly + s.centerFrac * H.h;
+          items[ST + i].visible = !(T >= T_SWAP && sy >= bandY);
         });
       });
     } catch (e) {

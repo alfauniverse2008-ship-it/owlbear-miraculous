@@ -1,7 +1,7 @@
 import {
   OBR, HERO_KEY, CATALOG_KEY, getCatalog, saveCatalog, newCfg, requestTransform, CH_PICK, DRAFT_KEY,
 } from "./shared.js";
-import { getVolume, setVolume, synth } from "./sound.js";
+import { getVolume, setVolume, playSound } from "./sound.js";
 
 const app = document.getElementById("app");
 let role = "PLAYER", tab = "herois", catalog = [], selId = null, hero = null, others = [];
@@ -143,7 +143,7 @@ app.addEventListener("click", async (e) => {
   if (!b || b.tagName === "SELECT" || b.tagName === "INPUT") return;
   const a = b.dataset.act, slot = Number(b.dataset.slot);
   if (a === "tab") { tab = b.dataset.tab; render(); }
-  else if (a === "vtest") synth("transform", 2.3);
+  else if (a === "vtest") playSound("transform", 2.3);
   else if (a === "dicon") { await OBR.player.setMetadata({ [DRAFT_KEY]: draft }); await pick({ kind: "icon" }); }
   else if (a === "madd") {
     if (!draft.name.trim()) return OBR.notification.show("Dê um nome ao Miraculous.", "WARNING");
