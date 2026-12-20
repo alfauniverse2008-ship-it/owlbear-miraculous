@@ -1,5 +1,5 @@
 import {
-  OBR, HERO_KEY, getCatalog, saveCatalog, getGimmi, saveGimmi, newCfg, firstActiveId, availableOptions,
+  OBR, HERO_KEY, getCatalog, saveCatalog, getGimmi, saveGimmi, newCfg, firstActiveId, availableOptions, fusionPair,
   requestTransform, CH_PICK, DRAFT_KEY,
 } from "./shared.js";
 import { getVolume, setVolume, playSound } from "./sound.js";
@@ -119,7 +119,7 @@ function playerView() {
     ? `<button class="go" data-act="go" data-id="fusion">${esc(cfg.fusion.phrase || cfg.fusion.name || "Fusão")}</button>` : "";
   const gim = ready.includes("gimmi") && !transformed && !cfg.gimmiActive
     ? `<button class="go" data-act="go" data-id="gimmi">${esc(gimmi.phrase || `${gimmi.name || "Gimmi"}, revele-se`)}</button>` : "";
-  const end = cfg?.gimmiActive ? `<button class="primary" data-act="go" data-id="gimmi-end">Encerrar o espaço (fusão)</button>` : "";
+  const end = cfg?.gimmiActive ? `<button class="primary" data-act="go" data-id="gimmi-end">Encerrar a Gimmi</button>` : "";
   const rev = transformed ? `<button class="primary" data-act="revert">Destransformar</button>` : "";
   return `${hero ? `<h2>${esc(hero.name || "Token sem nome")}</h2>` : ""}${hint}${rows}${fus}${gim}${end}${rev}`;
 }
@@ -152,7 +152,7 @@ function catalogView() {
   const gsel = (act, val) => `<select data-act="${act}"><option value="">—</option>${withK.map((m) =>
     `<option value="${m.id}" ${val === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>`;
   const gim = `<section class="new">
-      <h3>Fusão dos Kwamis (ex.: Tikki + Plagg = Gimmi)</h3>
+      <h3>Gimmi (só os dois Kwamis: Tikki + Plagg)</h3>
       <div class="row"><label class="grow">Kwami A ${gsel("ga", gimmi.a)}</label><label class="grow">Kwami B ${gsel("gb", gimmi.b)}</label></div>
       <input type="text" placeholder="Nome (ex.: Gimmi)" value="${esc(gimmi.name)}" data-act="gname">
       <input type="text" placeholder="Frase (ex.: Gimmi, revele-se!)" value="${esc(gimmi.phrase)}" data-act="gphrase">
@@ -161,7 +161,7 @@ function catalogView() {
         <button data-act="gimg">${gimmi.image ? "Trocar" : "Escolher"} imagem da fusão</button>
         ${gimmi.image ? `<img class="prev" src="${gimmi.image.image.url}">` : ""}
       </div>
-      <p class="hint">O herói precisa ter os dois Miraculous ativados. A fusão faz o mapa virar espaço, com o grande símbolo embaixo do herói.</p>
+      <p class="hint">Aparece no herói que tem os dois Miraculous. Os Kwamis se fundem na Gimmi, o símbolo surge embaixo e o mapa vira espaço. Não dá para usar junto com uma transformação ou com a fusão dos Miraculous.</p>
     </section>`;
 
   return `
@@ -189,8 +189,8 @@ function heroView() {
   if (!catalog.length) return `${title}<p class="hint">Crie pelo menos um Miraculous na aba ao lado.</p>`;
   const cfg = cfgOf();
   if (cfg?.gimmiActive) {
-    return `${title}<p class="hint">A fusão dos Kwamis está ativa.</p>
-      <button class="primary" data-act="go" data-id="gimmi-end">Encerrar o espaço (fusão)</button>`;
+    return `${title}<p class="hint">A Gimmi está revelada.</p>
+      <button class="primary" data-act="go" data-id="gimmi-end">Encerrar a Gimmi</button>`;
   }
   if (cfg?.state === "transformed") {
     return `${title}<p class="hint">Esse herói está transformado agora. Destransforme para editar.</p>
@@ -214,21 +214,29 @@ function heroView() {
   }).join("");
 
   const active = catalog.filter((m) => own[m.id]?.active);
+  const fp = fusionPair(c);
   const sel = (act, val) => `<select data-act="${act}"><option value="">—</option>${active.map((m) =>
     `<option value="${m.id}" ${val === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>`;
+  const missing = [];
+  if (!f.image) missing.push("imagem da fusão");
+  if (fp) [fp.a, fp.b].forEach((id) => {
+    const m = catalog.find((x) => x.id === id);
+    if (m && !m.noKwami && !(m.kwamiId || m.kwamiName)) missing.push(`Kwami de ${m.name}`);
+  });
   const fusion = active.length >= 2 ? `<section>
-      <h3>Fusão (usa os dois Kwamis)</h3>
-      <div class="row"><label class="grow">Miraculous A ${sel("fa", f.a)}</label><label class="grow">Miraculous B ${sel("fb", f.b)}</label></div>
+      <h3>Fusão dos Miraculous (une os poderes dos dois)</h3>
+      <div class="row"><label class="grow">Miraculous A ${sel("fa", fp?.a)}</label><label class="grow">Miraculous B ${sel("fb", fp?.b)}</label></div>
       <input type="text" placeholder="Nome da fusão" value="${esc(f.name)}" data-act="fname">
-      <input type="text" placeholder="Frase da fusão (ex.: Tikki, Plagg, fusão!)" value="${esc(f.phrase)}" data-act="fphrase">
+      <input type="text" placeholder="Frase da fusão (ex.: Tikki, Plagg, fundam-se!)" value="${esc(f.phrase)}" data-act="fphrase">
       <div class="row">
         <label>Cor <input type="color" value="${f.color || "#ffffff"}" data-act="fcolor"></label>
-        <button data-act="fimg">${f.image ? "Trocar" : "Escolher"} imagem</button>
+        <button data-act="fimg">${f.image ? "Trocar" : "Escolher"} imagem da fusão</button>
         ${f.image ? `<img class="prev" src="${f.image.image.url}">` : ""}
       </div>
+      ${missing.length ? `<small class="warn">Falta: ${missing.join(", ")}</small>` : `<p class="hint">Pronta: aparece ao clicar no herói.</p>`}
     </section>` : "";
   const extra = [
-    ready.includes("fusion") ? `<button class="go" data-act="go" data-id="fusion">${esc(f.phrase || f.name || "Fusão")}</button>` : "",
+    ready.includes("fusion") ? `<button class="go" data-act="go" data-id="fusion">${esc(f.phrase || f.name || "Fusão dos Miraculous")}</button>` : "",
     ready.includes("gimmi") ? `<button class="go" data-act="go" data-id="gimmi">${esc(gimmi.phrase || `${gimmi.name || "Gimmi"}, revele-se`)}</button>` : "",
   ].join("");
   return `${title}${rows}${fusion}${extra}

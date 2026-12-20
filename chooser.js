@@ -1,5 +1,5 @@
 import {
-  OBR, NS, HERO_KEY, getCatalog, getGimmi, getKwamiItems, findKwami, availableOptions, kwamiIsOnMap, requestTransform,
+  OBR, NS, HERO_KEY, getCatalog, getGimmi, getKwamiItems, findKwami, availableOptions, kwamiIsOnMap, requestTransform, fusionPair,
 } from "./shared.js";
 
 OBR.onReady(async () => {
@@ -22,8 +22,9 @@ OBR.onReady(async () => {
       ids = [g.a, g.b]; color = g.color || "#ff7ad9";
       title = g.phrase || `${g.name || "Gimmi"}, revele-se`;
     } else if (o === "fusion") {
-      ids = [cfg.fusion.a, cfg.fusion.b]; color = cfg.fusion.color || "#fff";
-      title = cfg.fusion.phrase || cfg.fusion.name || "Fusão";
+      const fp = fusionPair(cfg);
+      ids = [fp.a, fp.b]; color = cfg.fusion.color || "#fff";
+      title = cfg.fusion.phrase || cfg.fusion.name || "Fusão dos Miraculous";
     } else {
       ids = [o];
     }

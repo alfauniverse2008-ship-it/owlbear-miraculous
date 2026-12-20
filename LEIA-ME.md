@@ -33,4 +33,8 @@ Novo formato (Kwami fixo): na aba Miraculous, cada Miraculous tem o seu Kwami (u
 Outros tipos de transformação: ao criar um Miraculous, marque "Sem Kwami". Ele transforma sem precisar de token no mapa.
 Kwami recolocado: se você apagar o token do Kwami e colocar de novo com o mesmo nome, o mapa reconhece como o mesmo.
 Revele-se: clicando no token do Kwami aparece "<Kwami>, revele-se" (frase editável, forma revelada opcional).
-Fusão dos Kwamis (Gimmi): configure na aba Miraculous. No herói que tem os dois Miraculous, aparece "Gimmi, revele-se": os Kwamis se fundem, o grande símbolo (assets/simbolo.png) aparece embaixo e o mapa vira espaço até você encerrar.
+Gimmi (só os Kwamis Tikki + Plagg): configure na aba Miraculous. No herói que tem os dois Miraculous aparece "Gimmi, revele-se": os Kwamis se fundem, o grande símbolo (assets/simbolo.png) aparece embaixo e o mapa vira espaço até você encerrar.
+Fusão dos Miraculous (joaninha + gato): outra transformação, que une os poderes dos dois. Escolha a imagem da fusão no herói; ela aparece ao clicar nele. Gimmi e fusão não podem estar ativas ao mesmo tempo.
+
+Brilhos: os sprites de brilho, estrelas, espirais e nebulosa em assets/fx vêm do Kenney Particle Pack (licença CC0, uso livre), tingidos em 8 cores + branco.
+IMPORTANTE ao subir no GitHub: o upload pelo navegador aceita no máximo 100 arquivos por vez. Suba primeiro só a pasta "assets" (87 arquivos) e depois os outros arquivos soltos.
